@@ -173,3 +173,77 @@ func TestValueRangeAsValue(t *testing.T) {
 		})
 	}
 }
+
+func TestCommonRangeNumberUnboundedEnd(t *testing.T) {
+	// A number refinement can leave either end of its range unbounded, which
+	// it represents with a nil bound value. commonRange must widen to the
+	// unbounded end rather than compare against the nil value, which has no
+	// type and so would panic.
+	noLowerBound := UnknownVal(Number).Refine().
+		NumberRangeUpperBound(NumberIntVal(10), true).
+		NewValue()
+	noUpperBound := UnknownVal(Number).Refine().
+		NumberRangeLowerBound(NumberIntVal(3), true).
+		NewValue()
+	bounded := UnknownVal(Number).Refine().
+		NumberRangeLowerBound(NumberIntVal(0), true).
+		NumberRangeUpperBound(NumberIntVal(5), true).
+		NewValue()
+
+	tests := []struct {
+		A, B      Value
+		WantLower Value
+		WantUpper Value
+	}{
+		{bounded, bounded, NumberIntVal(0), NumberIntVal(5)},
+		{noLowerBound, bounded, NegativeInfinity, NumberIntVal(10)},
+		{bounded, noLowerBound, NegativeInfinity, NumberIntVal(10)},
+		{noUpperBound, bounded, NumberIntVal(0), PositiveInfinity},
+		{bounded, noUpperBound, NumberIntVal(0), PositiveInfinity},
+		{noLowerBound, noUpperBound, NegativeInfinity, PositiveInfinity},
+	}
+
+	for _, test := range tests {
+		t.Run(fmt.Sprintf("%#v,%#v", test.A, test.B), func(t *testing.T) {
+			got := commonRange(test.A.Range(), test.B.Range())
+			gotLower, _ := got.NumberLowerBound()
+			gotUpper, _ := got.NumberUpperBound()
+			if !gotLower.RawEquals(test.WantLower) {
+				t.Errorf("wrong lower bound\ngot:  %#v\nwant: %#v", gotLower, test.WantLower)
+			}
+			if !gotUpper.RawEquals(test.WantUpper) {
+				t.Errorf("wrong upper bound\ngot:  %#v\nwant: %#v", gotUpper, test.WantUpper)
+			}
+		})
+	}
+}
+
+func TestValueCondNumberUnboundedEnd(t *testing.T) {
+	// Value.Cond reaches commonRange through UnknownChoice when the condition
+	// is unknown, which is how an unbounded end of a number range used to
+	// crash a caller that only evaluated an expression.
+	noLowerBound := UnknownVal(Number).Refine().
+		NumberRangeUpperBound(NumberIntVal(10), true).
+		NewValue()
+	bounded := UnknownVal(Number).Refine().
+		NumberRangeLowerBound(NumberIntVal(0), true).
+		NumberRangeUpperBound(NumberIntVal(5), true).
+		NewValue()
+
+	got := UnknownVal(Bool).Cond(noLowerBound, bounded)
+
+	if !got.Type().Equals(Number) {
+		t.Fatalf("wrong type\ngot:  %#v\nwant: %#v", got.Type(), Number)
+	}
+	if got.IsKnown() {
+		t.Fatalf("result is known\ngot: %#v", got)
+	}
+	gotUpper, gotUpperInc := got.Range().NumberUpperBound()
+	if !gotUpper.RawEquals(NumberIntVal(10)) || !gotUpperInc {
+		t.Errorf("wrong upper bound\ngot:  %#v, inclusive=%t\nwant: %#v, inclusive=true", gotUpper, gotUpperInc, NumberIntVal(10))
+	}
+	gotLower, _ := got.Range().NumberLowerBound()
+	if !gotLower.RawEquals(NegativeInfinity) {
+		t.Errorf("wrong lower bound\ngot:  %#v\nwant: %#v", gotLower, NegativeInfinity)
+	}
+}

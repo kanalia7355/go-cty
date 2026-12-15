@@ -1,5 +1,7 @@
 # 1.20.1
 
+- `cty.Value.Cond`, and anything else that reaches `cty.UnknownChoice`, no longer panics when a number refinement on one of the values leaves an end of its range unbounded. Such a range now widens to the unbounded end, as a range that subsumes both must.
+
 
 # 1.20.0
 

@@ -423,8 +423,17 @@ func numericRangeArithmetic(op func(a, b Value) Value, a, b ValueRange) func(*Re
 }
 
 func mostNumberValue(op func(i, j Value) Value, v1 Value, vN ...Value) Value {
+	// A bound can be absent, represented as [NilVal], in which case that end
+	// of the range is unbounded and so no value can be further along it. The
+	// comparison operations would panic on a NilVal, because it has no type.
+	if v1 == NilVal {
+		return NilVal
+	}
 	r := v1
 	for _, v := range vN {
+		if v == NilVal {
+			return NilVal
+		}
 		more := op(v, r)
 		if !more.IsKnown() {
 			return UnknownVal(Number)
